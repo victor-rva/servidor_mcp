@@ -15,12 +15,11 @@ O cenário de exemplo é um "Assistente de Calendário" que pode consultar horá
 ## Estrutura do Projeto
 
 ```
-/projeto-agente-mcp
+/mcp-calendario
 |
-|-- .env                   # Arquivo para sua chave de API do Google
+|-- .env                   # Arquivo para a chave de API do Google
 |-- main.py                # O servidor de ferramentas MCP (FastAPI)
-|-- client_gemini.py       # Cliente 1: Exemplo manual com a API Gemini
-|-- agent_langgraph.py     # Cliente 2: Agente robusto com LangChain/LangGraph (RECOMENDADO)
+|-- client.py              # Cliente com a API Gemini
 |-- requirements.txt       # Dependências do projeto
 |-- README.md              # Este arquivo
 ```
