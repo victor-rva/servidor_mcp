@@ -1,131 +1,133 @@
+# Arquivo: main.py (Versão MCP com Banco de Dados)
 import uvicorn
-from fastapi import FastAPI, Request, Response
+import sqlite3
+from fastapi import FastAPI, Response
 from pydantic import BaseModel, Field
 from typing import List, Dict, Any
 
-# Inicializa a aplicação FastAPI
-app = FastAPI(
-    title="Servidor MCP de Calendário",
-    description="Um exemplo de implementação de um servidor MCP para um serviço de calendário."
-)
+DB_FILE = "agenda.db"
 
-# --- Lógica de Negócio do Calendário (Simulação) ---
-# Em um cenário real, isso se conectaria a um Google Calendar, Outlook, etc.
-db_calendario = {
-    "2025-10-15": ["10:00", "14:00", "16:00"] # Horários já ocupados
-}
+# --- Funções de Lógica que Acessam o DB ---
+# Estas funções agora vivem DENTRO do servidor
 
 def _consultar_horarios_disponiveis(data: str) -> List[str]:
-    """Consulta os horários livres em uma data específica."""
-    todos_horarios = [f"{h:02d}:00" for h in range(9, 18)] # Horário comercial
-    horarios_ocupados = db_calendario.get(data, [])
-    return [h for h in todos_horarios if h not in horarios_ocupados]
+    """Consulta o banco de dados local para verificar os horários livres."""
+    try:
+        todos_horarios = [f"{h:02d}:00" for h in range(9, 18)]
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT horario FROM eventos WHERE data = ?", (data,))
+            resultados = cursor.fetchall()
+        horarios_ocupados = [row[0] for row in resultados]
+        return [h for h in todos_horarios if h not in horarios_ocupados]
+    except sqlite3.Error as e:
+        return [f"Erro de DB: {e}"]
 
-def _criar_evento(data: str, horario: str, titulo: str) -> Dict[str, Any]:
-    """Cria um novo evento no calendário."""
-    if data not in db_calendario:
-        db_calendario[data] = []
-    
-    if horario in db_calendario[data]:
-        return {"status": "falha", "motivo": "Horário já ocupado."}
-        
-    db_calendario[data].append(horario)
-    return {"status": "sucesso", "evento_id": f"evt_{data}_{horario}"}
+def _criar_evento(data: str, horario: str, titulo: str, descricao: str | None = None) -> dict:
+    """Cria um novo evento no banco de dados local."""
+    horarios_disponiveis = _consultar_horarios_disponiveis(data)
+    if horario not in horarios_disponiveis:
+        return {"status": "falha", "motivo": f"O horário {horario} já está ocupado."}
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO eventos (data, horario, titulo, descricao) VALUES (?, ?, ?, ?)", 
+                (data, horario, titulo, descricao)
+            )
+            new_id = cursor.lastrowid
+            conn.commit()
+            return {"status": "sucesso", "evento_id": new_id}
+    except sqlite3.Error as e:
+        return {"status": "falha", "erro": str(e)}
+
+def _listar_tabelas() -> List[str]:
+    """Lista as tabelas do DB."""
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            cursor.execute("SELECT name FROM sqlite_master WHERE type='table';")
+            return [row[0] for row in cursor.fetchall()]
+    except sqlite3.Error as e:
+        return [f"Erro de DB: {e}"]
+
+def _descrever_esquema_tabela(nome_tabela: str) -> str:
+    """Descreve o esquema de uma tabela validada."""
+    tables = _listar_tabelas()
+    if nome_tabela not in tables:
+        return f"Erro: Tabela '{nome_tabela}' não existe. Disponíveis: {tables}"
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            cursor.execute(f"PRAGMA table_info('{nome_tabela}');")
+            schema = cursor.fetchall()
+        return f"Esquema da tabela '{nome_tabela}':\n" + "\n".join([f"- Coluna '{c[1]}' tipo '{c[2]}'" for c in schema])
+    except sqlite3.Error as e:
+        return f"Erro de DB: {e}"
+
+def _executar_query_sql(query: str) -> str:
+    """Executa uma query SELECT segura."""
+    if not query.strip().upper().startswith("SELECT"):
+        return "Erro de segurança: Apenas queries 'SELECT' são permitidas."
+    try:
+        with sqlite3.connect(DB_FILE) as conn:
+            cursor = conn.cursor()
+            cursor.execute(query)
+            return str(cursor.fetchall())
+    except sqlite3.Error as e:
+        return f"Erro de DB: {e}"
 
 
 # --- Endpoints do Protocolo MCP ---
+app = FastAPI(title="Servidor MCP com Banco de Dados")
 
-# 1. O Manifesto: Ponto de entrada para descoberta do serviço
+class InvocationRequest(BaseModel):
+    function_name: str
+    parameters: Dict[str, Any]
+
 @app.get("/.well-known/mcp.json")
 def get_manifest():
-    """
-    O manifesto informa ao cliente MCP onde encontrar as definições das funções.
-    """
     return {
         "mcp_version": "0.1",
-        "name_for_human": "Assistente de Calendário",
-        "name_for_model": "calendar_assistant",
-        "description_for_human": "Ajuda a gerenciar sua agenda.",
-        "description_for_model": "Tool to manage a user's calendar. Can check for free slots and create new events.",
-        "functions_url": "http://localhost:8000/mcp/functions", # URL absoluta
-        "auth": {"type": "none"} # Em um caso real, usaria "oauth", "bearer", etc.
+        "name_for_human": "Assistente de Agenda com DB",
+        "name_for_model": "database_calendar_assistant",
+        "functions_url": "http://localhost:8000/mcp/functions",
     }
 
-# 2. A Lista de Funções: Descreve o que a ferramenta pode fazer
 @app.get("/mcp/functions")
 def get_functions():
-    """
-    Descreve cada função, seus parâmetros e o que ela retorna,
-    usando um formato similar ao JSON Schema.
-    """
+    # Agora o servidor anuncia todas as ferramentas que ele oferece
     return {
         "functions": [
-            {
-                "name": "consultar_horarios_disponiveis",
-                "description": "Verifica os horários livres em uma data específica, em formato YYYY-MM-DD.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "data": {"type": "string", "description": "A data para consulta no formato YYYY-MM-DD."}
-                    },
-                    "required": ["data"]
-                },
-                "returns": {
-                    "type": "array",
-                    "items": {"type": "string"}
-                }
-            },
-            {
-                "name": "criar_evento",
-                "description": "Cria um novo evento com data, horário e título.",
-                "parameters": {
-                    "type": "object",
-                    "properties": {
-                        "data": {"type": "string", "description": "A data do evento no formato YYYY-MM-DD."},
-                        "horario": {"type": "string", "description": "O horário do evento no formato HH:MM."},
-                        "titulo": {"type": "string", "description": "O título do evento."}
-                    },
-                    "required": ["data", "horario", "titulo"]
-                },
-                "returns": {
-                    "type": "object",
-                    "properties": {
-                        "status": {"type": "string"},
-                        "motivo": {"type": "string"},
-                        "evento_id": {"type": "string"}
-                    }
-                }
-            }
+            {"name": "consultar_horarios_disponiveis", "description": "[DB] Consulta o banco de dados local para verificar os horários livres.", "parameters": {"type": "object", "properties": {"data": {"type": "string"}}, "required": ["data"]}},
+            {"name": "criar_evento", "description": "[DB] Cria um novo evento no banco de dados local.", "parameters": {"type": "object", "properties": {"data": {"type": "string"}, "horario": {"type": "string"}, "titulo": {"type": "string"}, "descricao": {"type": "string"}}, "required": ["data", "horario", "titulo"]}},
+            {"name": "listar_tabelas", "description": "[DB] Lista todas as tabelas no banco de dados.", "parameters": {"type": "object", "properties": {}}},
+            {"name": "descrever_esquema_tabela", "description": "[DB] Retorna o esquema (colunas e tipos) de uma tabela.", "parameters": {"type": "object", "properties": {"nome_tabela": {"type": "string"}}, "required": ["nome_tabela"]}},
+            {"name": "executar_query_sql", "description": "[DB] Executa uma query SQL de LEITURA (SELECT) no banco de dados.", "parameters": {"type": "object", "properties": {"query": {"type": "string"}}, "required": ["query"]}},
         ]
     }
 
-# 3. O Ponto de Invocação: Executa a função solicitada
-class InvocationRequest(BaseModel):
-    function_name: str = Field(..., description="O nome da função a ser invocada.")
-    parameters: Dict[str, Any] = Field(..., description="Os parâmetros para a função.")
-
 @app.post("/mcp/invoke")
 def invoke_function(request: InvocationRequest):
-    """
-    Recebe o nome de uma função e seus parâmetros, executa a lógica
-    correspondente e retorna o resultado.
-    """
+    # O invoke agora atua como um roteador, chamando a função interna correspondente
     func_name = request.function_name
     params = request.parameters
+    result = None
 
     if func_name == "consultar_horarios_disponiveis":
-        result = _consultar_horarios_disponiveis(params.get("data"))
+        result = _consultar_horarios_disponiveis(**params)
     elif func_name == "criar_evento":
-        result = _criar_evento(
-            params.get("data"),
-            params.get("horario"),
-            params.get("titulo")
-        )
+        result = _criar_evento(**params)
+    elif func_name == "listar_tabelas":
+        result = _listar_tabelas(**params)
+    elif func_name == "descrever_esquema_tabela":
+        result = _descrever_esquema_tabela(**params)
+    elif func_name == "executar_query_sql":
+        result = _executar_query_sql(**params)
     else:
         return Response(status_code=404, content={"error": "Função não encontrada."})
 
     return {"result": result}
 
-# --- Ponto de Entrada para Rodar o Servidor ---
 if __name__ == "__main__":
     uvicorn.run(app, host="0.0.0.0", port=8000)
