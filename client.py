@@ -1,4 +1,3 @@
-# Arquivo: client.py (Versão Final e Robusta com @tool + MCP)
 import os
 import requests
 import operator
