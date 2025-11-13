@@ -69,7 +69,7 @@ def executar_query_sql(query: str) -> str:
     """[MCP] Envia uma query SQL de LEITURA (SELECT) para ser executada pelo servidor no banco de dados."""
     return mcp_client.call_tool("executar_query_sql", query=query)
 
-# A lista de ferramentas agora é estática e muito mais clara para o LangChain
+# A lista de ferramentas é estática clara para o LangChain
 tools = [
     consultar_horarios_disponiveis, 
     criar_evento, 
@@ -80,7 +80,7 @@ tools = [
 print("✅ 5 ferramentas LangChain (MCP) criadas com sucesso!")
 
 
-# --- Definição do Grafo com LangGraph (permanece o mesmo) ---
+# --- Definição do Grafo com LangGraph ---
 class AgentState(TypedDict):
     messages: Annotated[Sequence[BaseMessage], operator.add]
 
@@ -94,7 +94,7 @@ def should_continue(state: AgentState) -> str:
         return END
     return "action"
 
-# --- Execução Principal Interativa (permanece a mesma) ---
+# --- Execução Principal Interativa ---
 if __name__ == "__main__":
     llm = ChatGoogleGenerativeAI(model="gemini-2.5-flash")
     model = llm.bind_tools(tools)

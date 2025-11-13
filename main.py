@@ -7,7 +7,7 @@ from typing import List, Dict, Any
 DB_FILE = "agenda.db"
 
 # --- Funções de Lógica que Acessam o DB ---
-# Estas funções agora vivem DENTRO do servidor
+# Estas funções vivem DENTRO do servidor
 
 def _consultar_horarios_disponiveis(data: str) -> List[str]:
     """Consulta o banco de dados local para verificar os horários livres."""
@@ -95,7 +95,7 @@ def get_manifest():
 
 @app.get("/mcp/functions")
 def get_functions():
-    # Agora o servidor anuncia todas as ferramentas que ele oferece
+    # O servidor anuncia todas as ferramentas que ele oferece
     return {
         "functions": [
             {"name": "consultar_horarios_disponiveis", "description": "[DB] Consulta o banco de dados local para verificar os horários livres.", "parameters": {"type": "object", "properties": {"data": {"type": "string"}}, "required": ["data"]}},
@@ -108,7 +108,7 @@ def get_functions():
 
 @app.post("/mcp/invoke")
 def invoke_function(request: InvocationRequest):
-    # O invoke agora atua como um roteador, chamando a função interna correspondente
+    # O invoke atua como um roteador, chamando a função interna correspondente
     func_name = request.function_name
     params = request.parameters
     result = None
