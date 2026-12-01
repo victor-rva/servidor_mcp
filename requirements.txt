@@ -1,16 +1,16 @@
-# Versões estáveis e compatíveis para o projeto (Final de 2025)
+# Stable and compatible versions for the project
 
-# Servidor
+# Server
 fastapi==0.111.0
 pydantic==2.8.2
 uvicorn[standard]==0.30.1
 
-# LangChain e Agente (Conjunto mais recente e compatível)
+# LangChain and Agent
 langchain==0.2.16
 langgraph==0.2.14
 langchain-core==0.2.38
 langchain-google-genai==1.0.6
 
-# Utilitários
+# Utilities
 python-dotenv==1.0.1
 requests==2.32.3

@@ -1,7 +1,7 @@
 import sqlite3
 
 # Nome do arquivo do banco de dados
-DB_FILE = "agenda.sql"
+DB_FILE = "agenda.db"
 
 # Conecta ao banco de dados (cria o arquivo se não existir)
 conn = sqlite3.connect(DB_FILE)

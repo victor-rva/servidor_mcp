@@ -1,7 +1,7 @@
 import uvicorn
 import sqlite3
-from fastapi import FastAPI, Response
-from pydantic import BaseModel, Field
+from fastapi import FastAPI, HTTPException
+from pydantic import BaseModel
 from typing import List, Dict, Any
 
 DB_FILE = "agenda.db"
@@ -65,13 +65,14 @@ def _descrever_esquema_tabela(nome_tabela: str) -> str:
         return f"Erro de DB: {e}"
 
 def _executar_query_sql(query: str) -> str:
-    """Executa uma query SELECT segura."""
-    if not query.strip().upper().startswith("SELECT"):
-        return "Erro de segurança: Apenas queries 'SELECT' são permitidas."
+    """Executa uma query SELECT segura em modo somente leitura."""
+    cleaned = query.strip().rstrip(";")
+    if not cleaned.upper().startswith("SELECT") or ";" in cleaned:
+        return "Erro de segurança: Apenas uma única query 'SELECT' é permitida."
     try:
-        with sqlite3.connect(DB_FILE) as conn:
+        with sqlite3.connect(f"file:{DB_FILE}?mode=ro", uri=True) as conn:
             cursor = conn.cursor()
-            cursor.execute(query)
+            cursor.execute(cleaned)
             return str(cursor.fetchall())
     except sqlite3.Error as e:
         return f"Erro de DB: {e}"
@@ -124,9 +125,9 @@ def invoke_function(request: InvocationRequest):
     elif func_name == "executar_query_sql":
         result = _executar_query_sql(**params)
     else:
-        return Response(status_code=404, content={"error": "Função não encontrada."})
+        raise HTTPException(status_code=404, detail="Função não encontrada.")
 
     return {"result": result}
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="127.0.0.1", port=8000)

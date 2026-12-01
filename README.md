@@ -1,142 +1,107 @@
-# Agente de IA com Arquitetura MCP, LangGraph e Banco de Dados
+# AI Agent with MCP Architecture, LangGraph, and SQLite
 
-Este projeto demonstra a implementação de uma arquitetura **Model Context Protocol (MCP)** pura para um agente de IA. O agente, construído com **LangGraph**, é completamente desacoplado de suas ferramentas, que são expostas por um servidor web **FastAPI**. O servidor, por sua vez, é o único responsável por interagir com um banco de dados **SQLite** local.
+This project demonstrates a **Model Context Protocol (MCP)**-style client-server architecture for an AI agent. The agent, built with **LangGraph** and **Google Gemini**, is decoupled from its tools, which are exposed by a **FastAPI** web server. The server is solely responsible for interacting with a local **SQLite** database.
 
-O objetivo principal é ilustrar a separação de responsabilidades:
+The main goal is to illustrate separation of concerns:
 
-  * **O Agente (`client.py`)** atua como o "cérebro", responsável por raciocinar, conversar com o usuário e consumir ferramentas remotas.
-  * **O Servidor (`main.py`)** atua como as "mãos", executando as tarefas e gerenciando o acesso aos dados, sem ter conhecimento do agente.
+* **The Agent (`client.py`)** acts as the "brain," reasoning, conversing with the user, and invoking remote tools over HTTP.
+* **The Server (`main.py`)** acts as the "hands," executing tasks and managing database access without knowing anything about the agent.
 
-## Arquitetura do Projeto
+## Project Architecture
 
-O fluxo de comunicação segue o padrão cliente-servidor, mediado pela rede.
+Communication follows a client-server pattern over HTTP:
 
-```
-[ Usuário ] <--> [ Agente LangGraph (client.py) ] <--> [ Rede HTTP ] <--> [ Servidor MCP (main.py) ] <--> [ Banco de Dados (agenda.db) ]
-```
-
-## Conceitos Demonstrados
-
-  * **Model Context Protocol (MCP):** Implementação de um servidor de ferramentas e um cliente que as consome via HTTP.
-  * **LangGraph:** Orquestração de um agente de IA cíclico e com estado.
-  * **FastAPI:** Criação de um servidor web robusto para expor as ferramentas.
-  * **SQLite:** Interação com um banco de dados local para persistência de dados.
-  * **Descoberta Dinâmica de Ferramentas:** O agente descobre as ferramentas que pode usar em tempo de execução, consultando o servidor.
-  * **Agentes de IA (AI Agents):** Construção de um assistente interativo capaz de usar ferramentas para responder perguntas e executar ações.
-
-## Estrutura dos Arquivos
-
-```
-/projeto-mcp
-|
-|-- main.py                # O Servidor de Ferramentas MCP (FastAPI)
-|-- client.py              # O Agente de IA (LangGraph)
-|-- setup_database.py      # Script para criar e popular o banco de dados
-|-- agenda.db              # Arquivo do banco de dados SQLite (criado pelo setup)
-|-- requirements.txt       # Dependências do projeto com versões fixas
-|-- .env                   # Arquivo para a chave de API do Google
-|-- README.md              # Este arquivo
+```text
+[ User ] <--> [ LangGraph Agent (client.py) ] <--> [ HTTP ] <--> [ MCP Server (main.py) ] <--> [ SQLite DB (agenda.db) ]
 ```
 
-## 1\. Configuração do Ambiente
+## Key Concepts
 
-Siga estes passos para preparar seu ambiente de desenvolvimento.
+* **Model Context Protocol (MCP) Pattern:** A tool server exposing metadata and invocation endpoints, consumed by a remote client over HTTP.
+* **LangGraph:** Orchestration of a stateful, cyclic AI agent with tool calling.
+* **FastAPI:** Lightweight HTTP API server exposing calendar and database tools.
+* **SQLite:** Local relational database for storing scheduled events, with read-only enforcement for ad-hoc `SELECT` queries.
+* **Tool-Calling AI Agents:** Interactive assistant capable of querying and creating calendar events.
 
-### a. Clone o Repositório
+## Project Structure
+
+```text
+servidor_mcp/
+├── main.py             # MCP tool server (FastAPI)
+├── client.py           # Interactive AI agent (LangGraph + Gemini)
+├── setup_database.py   # Script to create and seed the SQLite database
+├── requirements.txt    # Pinned Python dependencies
+├── .env.example        # Environment variable template
+└── README.md           # Project documentation
+```
+
+> Note: `agenda.db` and `.env` are generated/configured locally and excluded from version control.
+
+## 1. Environment Setup
+
+### a. Clone the Repository
 
 ```bash
-git clone <url-do-repositorio>
-cd projeto-mcp
+git clone https://github.com/victor-rva/servidor_mcp.git
+cd servidor_mcp
 ```
 
-### b. Crie e Ative um Ambiente Virtual
+### b. Create and Activate a Virtual Environment
 
 ```bash
-# Criar
+# Create
 python -m venv venv
 
-# Ativar (Linux/macOS)
+# Activate (Linux/macOS)
 source venv/bin/activate
-# Ativar (Windows)
-.\venv\Scripts\activate
+
+# Activate (Windows PowerShell)
+.\venv\Scripts\Activate.ps1
 ```
 
-### c. Instale as Dependências
-
-Crie um arquivo `requirements.txt` com o conteúdo abaixo e execute o comando de instalação.
-
-**Arquivo `requirements.txt`:**
-
-```txt
-# Versões estáveis e compatíveis para o projeto (Outubro 2025)
-
-# Servidor
-fastapi==0.111.0
-pydantic==2.8.2
-uvicorn[standard]==0.30.1
-
-# LangChain e Agente
-langchain==0.2.6
-langgraph==0.1.1
-langchain-core==0.2.19
-langchain-google-genai==1.0.6
-
-# Utilitários
-python-dotenv==1.0.1
-requests==2.32.3
-```
-
-**Comando de Instalação:**
+### c. Install Dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-### d. Configure a API Key do Gemini
+### d. Configure the Gemini API Key
 
-Crie um arquivo `.env` na raiz do projeto e adicione sua chave de API obtida no [Google AI Studio](https://aistudio.google.com/).
+Copy `.env.example` to `.env` and add your API key from [Google AI Studio](https://aistudio.google.com/):
 
-**Arquivo `.env`:**
-
-```
-GOOGLE_API_KEY="SUA_API_KEY_AQUI"
+```env
+GOOGLE_API_KEY="YOUR_GOOGLE_API_KEY_HERE"
 ```
 
-### e. Crie o Banco de Dados
+### e. Initialize the Database
 
-Execute o script de setup uma única vez para criar e popular o arquivo `agenda.db`.
+Run the setup script once to create and seed `agenda.db`:
 
 ```bash
 python setup_database.py
 ```
 
-## 2\. Como Executar o Projeto
+## 2. Running the Project
 
-Você precisará de **dois terminais** abertos, ambos com o ambiente virtual ativado.
+You will need **two terminals**, both with the virtual environment activated.
 
-### Terminal 1: Inicie o Servidor MCP
-
-Este terminal irá rodar a API que serve as ferramentas.
+### Terminal 1: Start the MCP Server
 
 ```bash
 uvicorn main:app --reload
 ```
 
-Deixe este terminal rodando.
+Keep this terminal running (listens on `http://127.0.0.1:8000`).
 
-### Terminal 2: Inicie o Agente Interativo
-
-Este terminal irá rodar o agente que conversa com você e com o servidor.
+### Terminal 2: Start the Interactive Agent
 
 ```bash
 python client.py
 ```
 
-O agente irá carregar, descobrir as ferramentas disponíveis no servidor e então aguardar seu comando.
+## Example Interaction
 
-## Exemplo de Interação
-
-```
+```text
 ✅ Agente interativo (MCP) pronto. Digite 'sair' para terminar.
 
 Você: Quais são meus compromissos para o dia 29 de setembro de 2025?
